@@ -99,6 +99,16 @@ This request does not have validation rules as it accepts any text input.
 4. Wait a few moments and retry
 5. Contact support if the issue persists
 
+### Response Errors (Not Retried)
+
+These occur when the Claude API accepts the request but returns no answer. See the [Error Handling Guide](pages/ErrorHandlingGuide.md#response-errors-not-retried) for details.
+
+| Error | Cause | Resolution |
+|-------|-------|------------|
+| "Claude declined to respond to this request (stop_reason: refusal, category: ...)" | Claude's safety policy declined the request | Rephrase the request, or select a different model |
+| "Claude reached the max tokens limit before writing an answer ..." | Claude Sonnet 5.5 / Claude Opus 5.5 used the whole token limit on thinking | Shorten the input or ask a more focused question |
+| Timeout | The answer was not complete within 180 seconds | Ask a shorter or more focused question, or reduce the input size |
+
 ## Usage Examples
 
 ### Example 1: Simple Question Without Context
@@ -158,7 +168,7 @@ Response: "The quicksort algorithm works through these steps:
 
 ## Limitations
 
-1. **Context Length**: Maximum context length is limited by the Claude model's token limit (approximately 200,000 tokens for claude-3-5-sonnet)
+1. **Context Length**: Maximum context length is limited by the selected model's context window — 1M tokens for most models, 200K for Claude Haiku 4.5
 2. **Real-time Information**: Claude's knowledge has a cutoff date and doesn't have access to real-time information
 3. **No Internet Access**: Claude cannot browse the web or access external resources
 4. **Stateless**: Each request is independent; previous conversations are not remembered unless using discussions

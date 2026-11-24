@@ -1,10 +1,25 @@
 plugins {
     id 'java-library'
+    id 'jacoco'
     id("io.github.surpsg.code-lines") version "0.0.1"
+    id("org.sonarqube") version "6.3.1.5724"
 }
 codeLinesStat {
     sourceFilters.skipBlankLines = true // optional, `false` by default
     fileExtensions = ['java']
+}
+
+sonar {
+    properties {
+        property("sonar.projectName", "SonarScanner for Claude Extension (with JaCoCo code coverage)")
+        property("sonar.projectKey", "sonar-scanner-claude")
+        property("sonar.sources", "src/main/java")
+        property("sonar.tests", "src/test/java")
+        property("sonar.java.binaries", "build/classes/java/main")
+        property("sonar.java.test.binaries", "build/classes/java/test")
+        property("sonar.coverage.jacoco.xmlReportPaths", "build/reports/jacoco/test/jacocoTestReport.xml")
+        property("sonar.junit.reportPaths", "build/test-results/test")
+    }
 }
 
 group 'app.krista.extensions.claude'
@@ -37,8 +52,10 @@ tasks.register("setReleaseProperties") {
     }
 }
 
-sourceCompatibility = '21'
-targetCompatibility = '21'
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
 
 repositories {
     mavenLocal()
@@ -48,34 +65,41 @@ repositories {
     mavenCentral()
 }
 
-configurations {
-    implementation {
-        canBeConsumed = false
-        canBeResolved = true
-    }
-}
 
 dependencies {
-    annotationProcessor 'app.krista:extension-impl-anno-processors:1.0.120'
-    implementation 'app.krista:krista-apis:1.0.120'
+    annotationProcessor 'app.krista:extension-impl-anno-processors:1.0.125'
+    implementation 'app.krista:krista-apis:1.0.125'
     implementation 'commons-validator:commons-validator:1.7'
     implementation 'com.squareup.okhttp3:okhttp:4.11.0'
     implementation 'com.fasterxml.jackson.core:jackson-databind:2.15.2'
     implementation 'org.glassfish.hk2:hk2-api:2.6.1'
-    implementation 'org.apache.logging.log4j:log4j-core:2.19.0'
-    implementation 'org.apache.logging.log4j:log4j-api:2.19.0'
-    implementation 'org.apache.logging.log4j:log4j-slf4j-impl:2.19.0'
+    implementation 'org.apache.logging.log4j:log4j-core:2.26.0'
+    implementation 'org.apache.logging.log4j:log4j-api:2.26.0'
+    implementation 'org.apache.logging.log4j:log4j-slf4j-impl:2.26.0'
     implementation 'org.jsoup:jsoup:1.16.1'
-    testImplementation 'app.krista:krista-apis:1.0.115-rc4'
     testImplementation 'com.kristasoft.common:common-test:1.0.35'
+    testImplementation 'com.squareup.okhttp3:mockwebserver:4.11.0'
     testImplementation 'org.junit.jupiter:junit-jupiter-api:5.9.3'
     testImplementation 'org.junit.jupiter:junit-jupiter-engine:5.9.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.9.3'
     testImplementation 'org.mockito:mockito-core:5.3.1'
     testImplementation 'org.mockito:mockito-junit-jupiter:5.3.1'
 }
 
 test {
     useJUnitPlatform()
+
+    // Test logging configuration
+    testLogging {
+        events "passed", "skipped", "failed"
+        exceptionFormat "full"
+    }
+
+    // Ensure proper test execution
+    systemProperty 'junit.jupiter.execution.parallel.enabled', 'false'
+
+    // Generate coverage report after tests run
+    finalizedBy jacocoTestReport
 }
 
 tasks.register('createSourceDir', Exec) {
@@ -189,10 +213,29 @@ jar {
 
     manifest {}
     from {
-        configurations.implementation.collect {
+        configurations.runtimeClasspath.collect {
             it.isDirectory() ? it : zipTree(it)
         }
     }
     exclude 'META-INF/*.RSA', 'META-INF/*.SF', 'META-INF/*.DSA'
     duplicatesStrategy = "exclude"
+}
+
+// JaCoCo Configuration
+jacoco {
+    toolVersion = "0.8.12"
+}
+
+jacocoTestReport {
+    dependsOn test // Tests must run before generating the report
+    reports {
+        xml.required = true   // Required for SonarQube
+        html.required = true  // Useful for local viewing
+        csv.required = false
+    }
+}
+
+// Ensure Sonar runs only after JaCoCo report generation
+tasks.named("sonar") {
+    dependsOn jacocoTestReport
 }

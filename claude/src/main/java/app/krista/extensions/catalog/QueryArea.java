@@ -13,14 +13,15 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>. 
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 package app.krista.extensions.catalog;
 
 
-import app.krista.extension.executor.*;
-import app.krista.extension.executor.impl.InformAPersonAction;
+import app.krista.extension.executor.ExtensionResponse;
+import app.krista.extension.executor.ExtensionResponseBuilder;
+import app.krista.extension.executor.Invoker;
 import app.krista.extension.impl.anno.Attribute;
 import app.krista.extension.impl.anno.CatalogRequest;
 import app.krista.extension.impl.anno.Domain;
@@ -29,15 +30,16 @@ import app.krista.extensions.DiscussionHandler;
 import app.krista.extensions.client.ClaudeApiClient;
 import app.krista.extensions.dto.Discussion;
 import app.krista.extensions.service.QnAService;
-import app.krista.extensions.util.Constants;
+import app.krista.extensions.util.ExtensionUtils;
+import app.krista.extensions.util.ModelResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
 import javax.inject.Inject;
 import javax.inject.Named;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 
+import static app.krista.extensions.util.CatalogRequestLogger.*;
 import static app.krista.extensions.util.Constants.*;
 import static app.krista.extensions.util.ExtensionUtils.createErrorResponse;
 import static app.krista.extensions.util.ExtensionUtils.isConfigured;
@@ -70,18 +72,29 @@ public class QueryArea {
     public ExtensionResponse askAQuestion(
             @Field.Text(name = "Query", required = true, attributes = {@Attribute(name = "visualWidth", value = "S")}, options = {}) String query,
             @Field.Text(name = "Context", required = false, attributes = {@Attribute(name = "visualWidth", value = "S")}, options = {}) String context) {
+
+        logOperationStart("Ask a question");
+        logRequestParams("queryLength", safeLength(query), "hasContext", hasContent(context));
+
         try {
             if (!isConfigured(attributes)) {
                 return createErrorResponse(API_KEY_EMPTY_ERROR, ExtensionResponse.Error.ExceptionType.INPUT_ERROR, null, null);
             }
-            String licenseKey = (String) attributes.get(API_KEY);
-            ClaudeApiClient client = ClaudeApiClient.create()
-                    .apiKey(licenseKey)
-                    .build();
+
+            ClaudeApiClient client = createClient();
+
             String responseFromClaude = client.queryWithContext(context, query);
+
+            logOperationSuccess("Ask a question", safeLength(responseFromClaude));
+            logResponsePreview(responseFromClaude);
+
             return new ExtensionResponseBuilder().success(Map.of("Response", responseFromClaude)).build();
+
         } catch (Exception cause) {
-            return handleExceptionResponse("processing Ask a question request", cause);
+            logOperationFailure("Ask a question", cause,
+                "queryLength", safeLength(query),
+                "hasContext", hasContent(context));
+            return ExtensionUtils.handleExceptionResponse(LOGGER, "Ask a question", cause);
         }
     }
 
@@ -94,7 +107,10 @@ public class QueryArea {
     @Field.Text(name = "AI Model", required = false, attributes = {
             @Attribute(name = "visualWidth", value = "S")}, options = {})
     public String getAIModelName() {
-        return Constants.MODEL;
+        logOperationStart("Get AI Model Name");
+        String modelDisplayName = ModelResolver.getDisplayName((String) attributes.get(MODEL));
+        logSuccess("'Get AI Model Name' operation completed successfully - model={}", modelDisplayName);
+        return modelDisplayName;
     }
 
     @CatalogRequest(
@@ -106,18 +122,27 @@ public class QueryArea {
     @Field.Text(name = "LLM Response", required = false, attributes = {@Attribute(name = "visualWidth", value = "S")}, options = {})
     public ExtensionResponse askLLM(
             @Field.Text(name = "Prompt", required = true, attributes = {@Attribute(name = "visualWidth", value = "S")}, options = {}) String prompt) {
+
+        logOperationStart("Ask LLM");
+        logRequestParams("promptLength", safeLength(prompt));
+
         try {
             if (!isConfigured(attributes)) {
                 return createErrorResponse(API_KEY_EMPTY_ERROR, ExtensionResponse.Error.ExceptionType.INPUT_ERROR, null, null);
             }
-            String licenseKey = (String) attributes.get(API_KEY);
-            ClaudeApiClient client = ClaudeApiClient.create()
-                    .apiKey(licenseKey)
-                    .build();
+
+            ClaudeApiClient client = createClient();
+
             String responseFromClaude = client.query(prompt);
+
+            logOperationSuccess("Ask LLM", safeLength(responseFromClaude));
+            logResponsePreview(responseFromClaude);
+
             return new ExtensionResponse(ExtensionResponse.Result.SUCCESS, Map.of("LLM Response", responseFromClaude), null, null, null);
+
         } catch (Exception cause) {
-            return handleExceptionResponse("querying the LLM", cause);
+            logOperationFailure("Ask LLM", cause, "promptLength", safeLength(prompt));
+            return ExtensionUtils.handleExceptionResponse(LOGGER, "Ask LLM", cause);
         }
     }
 
@@ -135,19 +160,20 @@ public class QueryArea {
             @Field(name = "Top K", type = "Number", required = false, attributes = {@Attribute(name = "visualWidth", value = "S"), @Attribute(name = "toolTip", value = "'It determines how many of the most likely tokens should be considered when generating a response'")}, options = {}) Double topK,
             @Field(name = "Top P", type = "Number", required = false, attributes = {@Attribute(name = "visualWidth", value = "S"), @Attribute(name = "toolTip", value = "'Top P means, Only consider the possibilities that equal or exceed this value. This parameter is expressed as a number between 0.0 and 1.0, with 1.0 being 100% and 0 being 0%'")}, options = {}) Double topP,
             @Field(name = "Max Tokens", type = "Number", required = false, attributes = {@Attribute(name = "visualWidth", value = "S"), @Attribute(name = "toolTip", value = "'This refers to the maximum number of tokens that can be processed in a single input or output for a given model. This is a crucial parameter for controlling the length and cost of interactions with LLMs'")}, options = {}) Double maxTokens) {
+
+        logOperationStart("Ask A Question Using Settings");
+        logRequestParams("userPromptLength", safeLength(userPrompt), "hasSystemPrompt", hasContent(systemPrompt),
+            "temperature", temperature, "topK", topK, "topP", topP, "maxTokens", maxTokens);
+
         try {
-            LOGGER.info("initializing askAQuestionUsingSettings");
-            // Check if API key is configured
             if (!isConfigured(attributes)) {
                 return createErrorResponse(API_KEY_EMPTY_ERROR, ExtensionResponse.Error.ExceptionType.INPUT_ERROR, null, null);
             }
 
-            // Validate user prompt is not empty
             if (userPrompt == null || userPrompt.trim().isEmpty()) {
                 return createErrorResponse(USER_PROMPT_EMPTY_ERROR, ExtensionResponse.Error.ExceptionType.INPUT_ERROR, null, null);
             }
 
-            // Validate parameter ranges
             if (temperature != null && (temperature < 0.0 || temperature > 1.0)) {
                 return createErrorResponse(TEMPERATURE_RANGE_ERROR, ExtensionResponse.Error.ExceptionType.INPUT_ERROR, null, null);
             }
@@ -164,18 +190,20 @@ public class QueryArea {
                 return createErrorResponse(MAX_TOKENS_POSITIVE_ERROR, ExtensionResponse.Error.ExceptionType.INPUT_ERROR, null, null);
             }
 
-            // Get API key and create client
-            String licenseKey = (String) attributes.get(API_KEY);
-            ClaudeApiClient client = ClaudeApiClient.create()
-                    .apiKey(licenseKey)
-                    .build();
+            ClaudeApiClient client = createClient();
 
-            // Query Claude with custom settings
             String responseFromClaude = client.queryWithSettings(userPrompt, systemPrompt, temperature, topK, topP, maxTokens);
-            LOGGER.info("response from Claude: {}", responseFromClaude);
+
+            logOperationSuccess("Ask A Question Using Settings", safeLength(responseFromClaude));
+            logResponsePreview(responseFromClaude);
+
             return new ExtensionResponseBuilder().success(Map.of("LLM Response", responseFromClaude)).build();
+
         } catch (Exception cause) {
-            return handleExceptionResponse("processing Ask a question using settings request", cause);
+            logOperationFailure("Ask A Question Using Settings", cause,
+                "userPromptLength", safeLength(userPrompt),
+                "temperature", temperature, "topK", topK, "topP", topP, "maxTokens", maxTokens);
+            return ExtensionUtils.handleExceptionResponse(LOGGER, "Ask A Question Using Settings", cause);
         }
     }
 
@@ -189,6 +217,10 @@ public class QueryArea {
     public ExtensionResponse askAQuestionFromDiscussion(
             @Field.Text(name = "Session Id", required = true, attributes = {@Attribute(name = "visualWidth", value = "S")}, options = {}) String sessionId,
             @Field.Text(name = "Query Or Json Schema", required = true, attributes = {@Attribute(name = "visualWidth", value = "S")}, options = {}) String queryOrJsonSchema) {
+
+        logOperationStart("Ask a question from discussion");
+        logRequestParams("sessionId", sessionId, "queryLength", safeLength(queryOrJsonSchema));
+
         try {
             if (!isConfigured(attributes)) {
                 return createErrorResponse(API_KEY_EMPTY_ERROR, ExtensionResponse.Error.ExceptionType.INPUT_ERROR, null, null);
@@ -198,37 +230,29 @@ public class QueryArea {
             if (discussion == null) {
                 return createErrorResponse(DISCUSSION_NOT_FOUND_ERROR, ExtensionResponse.Error.ExceptionType.INPUT_ERROR, null, null);
             }
-            String answer = QnAService.answer(discussion, queryOrJsonSchema, (String) invoker.getAttributes().get(API_KEY));
+
+            String model = ModelResolver.resolveApiModelId((String) invoker.getAttributes().get(MODEL));
+            String answer = QnAService.answer(discussion, queryOrJsonSchema, (String) invoker.getAttributes().get(API_KEY), model);
+
             if (!answer.isBlank()) {
                 DiscussionHandler.addMessage(sessionId, "user", queryOrJsonSchema);
                 DiscussionHandler.addMessage(sessionId, "assistant", answer);
             }
+
+            logOperationSuccess("Ask a question from discussion", safeLength(answer));
+            logResponsePreview(answer);
+
             return new ExtensionResponse(ExtensionResponse.Result.SUCCESS, Map.of("Response", answer), null, null, null);
+
         } catch (Exception cause) {
-            return handleExceptionResponse("processing Ask a question from discussion request", cause);
+            logOperationFailure("Ask a question from discussion", cause,
+                "sessionId", sessionId, "queryLength", safeLength(queryOrJsonSchema));
+            return ExtensionUtils.handleExceptionResponse(LOGGER, "Ask a question from discussion", cause);
         }
     }
 
-    /**
-     * Handle exceptions and create appropriate error responses with logging
-     */
-    private ExtensionResponse handleExceptionResponse(String operation, Exception cause) {
-
-        String errorMessage = operation + ": " + (cause != null ? cause.getMessage() : "Unknown error");
-        LOGGER.error("{}:{}", operation, cause != null ? cause.getMessage() : "Unknown error");
-        List<RemediationAction> actions = new ArrayList<>();
-        actions.add(InformAPersonAction.create("Please check the API key configuration and try again. If the issue persists, contact support.",
-                RemediationAction.RecipientType.ALL_PARTICIPANTS, null));
-        RemediationActions remediationActions = new RemediationActions(actions, null);
-        long timestamp = System.currentTimeMillis();
-        ExtensionResponse.Error error = new ExtensionResponse.Error(
-                errorMessage, timestamp,
-                ExtensionResponse.Error.ExceptionType.INPUT_ERROR,
-                cause != null ? cause.getMessage() : "Unknown error"
-        );
-        return new ExtensionResponseBuilder()
-                .failure(error, remediationActions, null)
-                .build();
-
+    private ClaudeApiClient createClient() {
+        return ClaudeApiClient.forSelectedModel((String) attributes.get(API_KEY), (String) attributes.get(MODEL));
     }
+
 }

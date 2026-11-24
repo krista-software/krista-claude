@@ -13,7 +13,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>. 
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 package app.krista.extensions.catalog;
@@ -25,17 +25,17 @@ import app.krista.extension.impl.anno.CatalogRequest;
 import app.krista.extension.impl.anno.Domain;
 import app.krista.extension.impl.anno.Field;
 import app.krista.extensions.client.ClaudeApiClient;
+import app.krista.extensions.util.ExtensionUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
 import javax.inject.Named;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import static app.krista.extensions.util.Constants.API_KEY;
-import static app.krista.extensions.util.Constants.API_KEY_EMPTY_ERROR;
+import static app.krista.extensions.util.CatalogRequestLogger.*;
+import static app.krista.extensions.util.Constants.*;
 import static app.krista.extensions.util.ExtensionUtils.createErrorResponse;
 import static app.krista.extensions.util.ExtensionUtils.isConfigured;
 
@@ -72,23 +72,36 @@ public class MultiModalArea {
             @Field(name = "Top K", type = "Number", required = false, attributes = {@Attribute(name = "visualWidth", value = "S"), @Attribute(name = "toolTip", value = "'It determines how many of the most likely tokens should be considered when generating a response'")}, options = {}) Double topK,
             @Field(name = "Top P", type = "Number", required = false, attributes = {@Attribute(name = "visualWidth", value = "S"), @Attribute(name = "toolTip", value = "'Top P means, Only consider the possibilities that equal or exceed this value. This parameter is expressed as a number between 0.0 and 1.0, with 1.0 being 100% and 0 being 0%'")}, options = {}) Double topP,
             @Field(name = "Max Tokens", type = "Number", required = false, attributes = {@Attribute(name = "visualWidth", value = "S"), @Attribute(name = "toolTip", value = "'This refers to the maximum number of tokens that can be processed in a single input or output for a given model. This is a crucial parameter for controlling the length and cost of interactions with LLMs'")}, options = {}) Double maxTokens) {
+
+        logOperationStart("Answer Question From Base 64 Encoded Images");
+        logRequestParams("imageCount", base64EncodedImages != null ? base64EncodedImages.size() : 0,
+            "questionLength", safeLength(question), "hasContext", hasContent(context),
+            "temperature", temperature, "topK", topK, "topP", topP, "maxTokens", maxTokens);
+
         try {
             if (!isConfigured(attributes)) {
                 return createErrorResponse(API_KEY_EMPTY_ERROR, ExtensionResponse.Error.ExceptionType.INPUT_ERROR, null, null);
             }
-            LOGGER.info("Starting LLM request");
-            String licenseKey = (String) attributes.get(API_KEY);
-            ClaudeApiClient client = ClaudeApiClient.create()
-                    .apiKey(licenseKey)
-                    .build();
+
+            ClaudeApiClient client = createClient();
 
             String responseFromClaude = client.queryWithImages(base64EncodedImages, question, context, temperature, topK, topP, maxTokens);
-            LOGGER.info("responseFromClaude: {}", responseFromClaude);
+
+            logOperationSuccess("Answer Question From Base 64 Encoded Images", safeLength(responseFromClaude));
+            logResponsePreview(responseFromClaude);
+
             return new ExtensionResponse(ExtensionResponse.Result.SUCCESS, Map.of("Answer", responseFromClaude), null, null, null);
+
         } catch (Exception cause) {
-            LOGGER.error("Error occurred while processing image query: {}", cause.getMessage(), cause);
-            return createErrorResponse(cause.getMessage(), ExtensionResponse.Error.ExceptionType.SYSTEM_ERROR, cause.getMessage(), null);
+            logOperationFailure("Answer Question From Base 64 Encoded Images", cause,
+                "imageCount", base64EncodedImages != null ? base64EncodedImages.size() : 0,
+                "questionLength", safeLength(question), "hasContext", hasContent(context));
+            return ExtensionUtils.handleExceptionResponse(LOGGER, "Answer Question From Base 64 Encoded Images", cause);
         }
+    }
+
+    private ClaudeApiClient createClient() {
+        return ClaudeApiClient.forSelectedModel((String) attributes.get(API_KEY), (String) attributes.get(MODEL));
     }
 
 }

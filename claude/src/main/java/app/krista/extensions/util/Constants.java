@@ -13,7 +13,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>. 
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 package app.krista.extensions.util;
@@ -21,11 +21,40 @@ package app.krista.extensions.util;
 public class Constants {
 
     public static final String API_KEY = "API Key";
-    public static final String MODEL = "Claude";
+    // Connection attribute key/label for the model dropdown (@Field.PickOne on ClaudeExtension)
+    public static final String MODEL = "Model";
     public static final String DEFAULT_API_URL = "https://api.anthropic.com/v1/messages";
-    public static final String DEFAULT_MODEL = "claude-sonnet-4-5-20250929"; // check before change if the current model supports both temperature and topP parameter. accordingly change in ClaudeApiClient's createCustomSettingsRequestBody and queryWithImages methods
+
+    // User-facing model display names shown in the "Model" dropdown.
+    // These are mapped to the Anthropic API model IDs below by ClaudeModel.
+    public static final String MODEL_HAIKU_4_5_DISPLAY_NAME = "Claude Haiku 4.5";
+    public static final String MODEL_SONNET_4_6_DISPLAY_NAME = "Claude Sonnet 4.6";
+    public static final String MODEL_SONNET_5_5_DISPLAY_NAME = "Claude Sonnet 5.5";
+    public static final String MODEL_OPUS_5_5_DISPLAY_NAME = "Claude Opus 5.5";
+    public static final String MODEL_OPUS_4_8_DISPLAY_NAME = "Claude Opus 4.8";
+    // No longer offered in the dropdown (replaced by Claude Sonnet 5.5). Kept so connections that
+    // saved this value keep working — ClaudeModel.fromSelection maps it to Claude Sonnet 5.5.
+    public static final String LEGACY_MODEL_SONNET_5_DISPLAY_NAME = "Claude Sonnet 5";
+
+    // Corresponding Anthropic API model IDs.
+    public static final String MODEL_HAIKU_4_5_ID = "claude-haiku-4-5";
+    public static final String MODEL_SONNET_4_6_ID = "claude-sonnet-4-6";
+    public static final String MODEL_SONNET_5_5_ID = "claude-sonnet-5-5";
+    public static final String MODEL_OPUS_5_5_ID = "claude-opus-5-5";
+    public static final String MODEL_OPUS_4_8_ID = "claude-opus-4-8";
+
+    // Default model used when a connection has not selected one (preserves pre-1.2.0 behavior).
+    // Per-model request settings (sampling support, effort, max tokens, timeout) live in ClaudeModel.
+    public static final String DEFAULT_MODEL = MODEL_SONNET_4_6_ID;
+    public static final String DEFAULT_MODEL_DISPLAY_NAME = MODEL_SONNET_4_6_DISPLAY_NAME;
     public static final int DEFAULT_MAX_TOKENS = 4096;
+    // Connect / write timeout.
     public static final int DEFAULT_TIMEOUT_SECONDS = 60;
+    // How long to wait for the complete (non-streamed) response. A long answer (up to max_tokens) can take
+    // well over 60 s to generate, on every model. Read timeouts are not retried, so this is the worst case.
+    public static final int DEFAULT_READ_TIMEOUT_SECONDS = 180;
+    // Models that think by default (Claude Sonnet 5.5, Claude Opus 5.5): thinking counts toward max_tokens. See ClaudeModel.
+    public static final int THINKING_MODEL_MAX_TOKENS = 16000;
 
     // User-friendly error messages
     public static final String API_KEY_EMPTY_ERROR = "Claude API Key is not configured. Please add your API key in the extension configuration and try again.";

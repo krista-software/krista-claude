@@ -14,12 +14,19 @@ Analyzes Base64-encoded images and answers questions about their content. This m
 
 | Parameter Name | Type | Required | Description | Example |
 |----------------|------|----------|-------------|---------|
-| Query | Text | Yes | The question to ask about the image(s) | "What objects are in this image?" |
-| Images | Text | Yes | Base64-encoded image data (one or more images) | "data:image/png;base64,iVBORw0KGgo..." |
+| Base64 Encoded Images | List of { File Name: Text, Base 64 Encoded Image String: Text } | Yes | One or more images, each with a file name and its Base64-encoded data | `[{ "File Name": "chart.png", "Base 64 Encoded Image String": "data:image/png;base64,iVBORw0KGgo..." }]` |
+| Question | Text | Yes | The question to ask about the image(s) | "What objects are in this image?" |
+| Context | Text | No | Additional context sent before the images | "These are screenshots of a sales dashboard" |
+| Temperature | Number | No | Controls randomness (0.0 to 1.0) | 0.2 |
+| Top K | Number | No | Limits vocabulary to the top K tokens | 40 |
+| Top P | Number | No | Nucleus sampling threshold (0.0 to 1.0) | 0.9 |
+| Max Tokens | Number | No | Maximum tokens in the response | 1024 |
+
+> **⚠️ Model support**: `Temperature`, `Top K`, and `Top P` are applied only when the connection uses **Claude Sonnet 4.6** or **Claude Haiku 4.5**; for **Claude Sonnet 5.5**, **Claude Opus 5.5**, and **Claude Opus 4.8** they are ignored. When both Temperature and Top P are provided, only Temperature is sent. `Max Tokens` defaults to 4,096 (16,000 for Claude Sonnet 5.5 and Claude Opus 5.5, whose thinking counts toward the limit). See [Ask A Question Using Settings](pages/AskAQuestionUsingSettings.md#parameter-details) for parameter guidance.
 
 ### Parameter Details
 
-#### Query
+#### Question
 - **Purpose**: The question or instruction about the image(s)
 - **Format**: Plain text string
 - **Examples**:
@@ -28,11 +35,11 @@ Analyzes Base64-encoded images and answers questions about their content. This m
   - "Describe the layout of this diagram"
   - "What colors are present?"
 
-#### Images
-- **Purpose**: Base64-encoded image data
-- **Format**: Base64 string with data URI prefix
+#### Base64 Encoded Images
+- **Purpose**: The images to analyze, each with a `File Name` and a `Base 64 Encoded Image String`
+- **Format**: Base64 string, with or without a data URI prefix (the prefix is stripped; the image type is detected from the data)
 - **Supported Formats**: PNG, JPEG, GIF, WebP
-- **Multiple Images**: Can provide multiple images separated by delimiter
+- **Multiple Images**: Provide one list entry per image; each is labelled "Image 1: <file name>", "Image 2: ..." in the request
 - **Size Limits**: Subject to Claude API limits (typically 5MB per image)
 - **Data URI Format**: `data:image/[format];base64,[encoded-data]`
 
@@ -45,7 +52,7 @@ data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUA...
 
 | Parameter Name | Type | Description |
 |----------------|------|-------------|
-| Response | Text | Claude's answer about the image(s) based on the query |
+| Answer | Text | Claude's answer about the image(s) based on the question |
 
 ## Validation Rules
 
@@ -138,19 +145,29 @@ data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUA...
 3. Check Claude API status
 4. Retry after a few moments
 
+### Response Errors (Not Retried)
+
+These occur when the Claude API accepts the request but returns no answer. See the [Error Handling Guide](pages/ErrorHandlingGuide.md#response-errors-not-retried) for details.
+
+| Error | Cause | Resolution |
+|-------|-------|------------|
+| "Claude declined to respond to this request (stop_reason: refusal, category: ...)" | Claude's safety policy declined the request | Rephrase the request, or select a different model |
+| "Claude reached the max tokens limit before writing an answer ..." | Claude Sonnet 5.5 / Claude Opus 5.5 used the whole token limit on thinking | Increase Max Tokens (or leave it empty for the model default), or shorten the input |
+| Timeout | The answer was not complete within 180 seconds | Ask a shorter or more focused question, or reduce the input size |
+
 ## Usage Examples
 
 ### Example 1: Describe Image Content
 
 **Input**:
 ```
-Query: "What is shown in this image?"
-Images: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA..." (screenshot of a dashboard)
+Question: "What is shown in this image?"
+Base64 Encoded Images: [{ File Name: "image-1", Base 64 Encoded Image String: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA..." }] (screenshot of a dashboard)
 ```
 
 **Output**:
 ```
-Response: "This image shows a business analytics dashboard with several key components:
+Answer: "This image shows a business analytics dashboard with several key components:
 - A line graph showing revenue trends over 6 months
 - Three KPI cards displaying: Total Revenue ($125K), Active Users (1,234), and Conversion Rate (3.2%)
 - A pie chart breaking down revenue by product category
@@ -162,13 +179,13 @@ The dashboard uses a blue and white color scheme with clear data visualization."
 
 **Input**:
 ```
-Query: "Extract all text from this image"
-Images: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAA..." (photo of a document)
+Question: "Extract all text from this image"
+Base64 Encoded Images: [{ File Name: "image-1", Base 64 Encoded Image String: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAA..." }] (photo of a document)
 ```
 
 **Output**:
 ```
-Response: "The text in the image reads:
+Answer: "The text in the image reads:
 
 INVOICE #12345
 Date: October 30, 2024
@@ -191,13 +208,13 @@ Payment Due: November 30, 2024"
 
 **Input**:
 ```
-Query: "Explain the architecture shown in this diagram"
-Images: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA..." (system architecture diagram)
+Question: "Explain the architecture shown in this diagram"
+Base64 Encoded Images: [{ File Name: "image-1", Base 64 Encoded Image String: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA..." }] (system architecture diagram)
 ```
 
 **Output**:
 ```
-Response: "This diagram shows a three-tier web application architecture:
+Answer: "This diagram shows a three-tier web application architecture:
 
 1. Frontend Layer:
    - React web application
@@ -291,7 +308,7 @@ When analyzing multiple images:
 ### 1. Document OCR
 ```
 Scenario: Extract text from scanned documents
-Query: "Extract all text from this document"
+Question: "Extract all text from this document"
 Image: Scanned invoice, receipt, or form
 Result: Structured text extraction
 ```
@@ -299,7 +316,7 @@ Result: Structured text extraction
 ### 2. Image Description
 ```
 Scenario: Generate alt text for accessibility
-Query: "Describe this image for visually impaired users"
+Question: "Describe this image for visually impaired users"
 Image: Website images, photos
 Result: Detailed image descriptions
 ```
@@ -307,7 +324,7 @@ Result: Detailed image descriptions
 ### 3. Diagram Analysis
 ```
 Scenario: Understand technical diagrams
-Query: "Explain the workflow shown in this diagram"
+Question: "Explain the workflow shown in this diagram"
 Image: Flowcharts, architecture diagrams
 Result: Step-by-step explanation
 ```
@@ -315,7 +332,7 @@ Result: Step-by-step explanation
 ### 4. Data Extraction
 ```
 Scenario: Extract data from charts and graphs
-Query: "What are the values shown in this bar chart?"
+Question: "What are the values shown in this bar chart?"
 Image: Charts, graphs, infographics
 Result: Numerical data extraction
 ```
@@ -323,7 +340,7 @@ Result: Numerical data extraction
 ### 5. Visual Inspection
 ```
 Scenario: Identify objects or issues
-Query: "Are there any defects visible in this product image?"
+Question: "Are there any defects visible in this product image?"
 Image: Product photos, inspection images
 Result: Quality assessment
 ```
@@ -331,7 +348,7 @@ Result: Quality assessment
 ### 6. Screenshot Analysis
 ```
 Scenario: Analyze UI/UX
-Query: "What UI elements are present in this screenshot?"
+Question: "What UI elements are present in this screenshot?"
 Image: Application screenshots
 Result: UI component identification
 ```
@@ -348,15 +365,15 @@ Result: UI component identification
 ### Helper Class
 - **Package**: `app.krista.extensions.catalog`
 - **Class**: `MultiModalArea`
-- **Method**: `answerQuestionFromBase64EncodedImages(String query, String images)`
+- **Method**: `answerQuestionFromBase64EncodedImages(List<Map<String, Object>> base64EncodedImages, String question, String context, Double temperature, Double topK, Double topP, Double maxTokens)`
 
 ### Implementation Flow
 1. Validate API key configuration
-2. Validate query and images are provided
-3. Parse Base64 image data
-4. Create Claude API client
-5. Send multi-modal request with images and query
-6. Return response
+2. Create a Claude API client for the connection's selected model
+3. Build a multi-modal request: optional context, then each image with its file name, then the question
+4. Apply the model's settings (Max Tokens; Temperature / Top K / Top P only for models that accept them)
+5. Send the request to the Claude API
+6. Return the answer text
 
 ### Image Processing
 - Decodes Base64 data

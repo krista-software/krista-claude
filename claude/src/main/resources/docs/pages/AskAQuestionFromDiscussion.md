@@ -14,19 +14,18 @@ Asks a question within the context of an existing discussion. This catalog reque
 
 | Parameter Name | Type | Required | Description | Example |
 |----------------|------|----------|-------------|---------|
-| Discussion Name | Text | Yes | Name of the discussion to query | "Customer Support - Ticket #12345" |
-| Query | Text | Yes | The question to ask within the discussion context | "What are the payment terms in the contract?" |
+| Session Id | Text | Yes | Session ID of the discussion to query (returned by [Create Discussion](pages/CreateDiscussion.md)) | "session_d334b7a6-2508-4eb6-b7a9-3a811f81c4cd" |
+| Query Or Json Schema | Text | Yes | The question to ask within the discussion context, or a JSON schema describing the data to extract | "What are the payment terms in the contract?" |
 
 ### Parameter Details
 
-#### Discussion Name
+#### Session Id
 - **Purpose**: Identifies which discussion context to use
-- **Format**: Plain text string
-- **Constraints**: Must match an existing discussion name exactly
-- **Case Sensitive**: Yes
+- **Format**: The `session_...` value returned by Create Discussion
+- **Constraints**: Must match an existing discussion exactly
 
-#### Query
-- **Purpose**: The question to ask Claude
+#### Query Or Json Schema
+- **Purpose**: The question to ask Claude, or a JSON schema for structured extraction
 - **Format**: Plain text string
 - **Context**: Question is answered using discussion's full context (documents, instructions, history)
 
@@ -34,7 +33,7 @@ Asks a question within the context of an existing discussion. This catalog reque
 
 | Parameter Name | Type | Description |
 |----------------|------|-------------|
-| Response | Text | Claude's answer based on the discussion context |
+| Response | Paragraph | Claude's answer based on the discussion context |
 
 ## Validation Rules
 
@@ -104,6 +103,16 @@ Asks a question within the context of an existing discussion. This catalog reque
 1. Check your internet connection
 2. Verify Claude API is accessible
 3. Retry after a few moments
+
+### Response Errors (Not Retried)
+
+These occur when the Claude API accepts the request but returns no answer. See the [Error Handling Guide](pages/ErrorHandlingGuide.md#response-errors-not-retried) for details.
+
+| Error | Cause | Resolution |
+|-------|-------|------------|
+| "Claude declined to respond to this request (stop_reason: refusal, category: ...)" | Claude's safety policy declined the request | Rephrase the request, or select a different model |
+| "Claude reached the max tokens limit before writing an answer ..." | Claude Sonnet 5.5 / Claude Opus 5.5 used the whole token limit on thinking | Reduce the documents or instructions in the discussion, or ask a more focused question |
+| Timeout | The answer was not complete within 180 seconds | Ask a shorter or more focused question, or reduce the input size |
 
 ## Usage Examples
 
@@ -190,7 +199,7 @@ Query: "What could be causing this?"
 2. **Conversation Memory**: Previous questions and answers are remembered
 3. **Document Reference**: Can reference specific parts of added documents
 4. **Instruction Adherence**: Follows instructions added to the discussion
-5. **Token Limits**: Total context limited by model capacity (~200,000 tokens)
+5. **Token Limits**: Total context (documents, instructions, and history) is limited by the selected model's context window — 1M tokens for most models, 200K for Claude Haiku 4.5
 
 ## Limitations
 
@@ -312,7 +321,7 @@ Result: Effective support resolution
 ### Helper Class
 - **Package**: `app.krista.extensions.catalog`
 - **Class**: `QueryArea`
-- **Method**: `askAQuestionFromDiscussion(String discussionName, String query)`
+- **Method**: `askAQuestionFromDiscussion(String sessionId, String queryOrJsonSchema)`
 
 ### Implementation Flow
 1. Validate API key configuration
@@ -320,7 +329,7 @@ Result: Effective support resolution
 3. Retrieve discussion context (documents, instructions, history)
 4. Build API request with full context
 5. Send query to Claude API
-6. Store response in conversation history
+6. Store the question and answer in the conversation history (when an answer is returned)
 7. Return response
 
 ### Context Management

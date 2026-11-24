@@ -22,14 +22,21 @@ This catalog request does not require any input parameters.
 
 ### Output Details
 
-**Current Model**: `claude-3-5-sonnet-20241022`
+This request returns the **display name of the model selected** for this connection in the [Model](pages/ExtensionConfiguration.md#model) dropdown — one of:
 
-This is the latest Claude 3.5 Sonnet model released on October 22, 2024, offering:
-- Enhanced reasoning capabilities
-- Improved code generation
-- Better instruction following
-- Extended context window (200,000 tokens)
-- Multi-modal support (text and images)
+- `Claude Sonnet 5.5`
+- `Claude Opus 5.5`
+- `Claude Haiku 4.5`
+- `Claude Sonnet 4.6` (default)
+- `Claude Opus 4.8`
+
+A connection that previously selected `Claude Sonnet 5` returns `Claude Sonnet 5.5`, the model it now uses.
+
+If the connection has not selected a model (for example, a connection configured before the Model option existed), this request returns **`Claude Sonnet 4.6`**, the default.
+
+## Why Claude Sonnet 4.6 Is the Default
+
+`claude-sonnet-4-6` is used when no model is selected so that connections configured before the **Model** option existed keep exactly the behavior they had (it was the extension's model before 1.2.0). It also accepts the `Temperature`, `Top K`, and `Top P` settings. Newer models — **Claude Sonnet 5.5** and **Claude Opus 5.5** — are available by selecting them in the [Model](pages/ExtensionConfiguration.md#model) dropdown; see [Claude Model Information](#claude-model-information) for a comparison.
 
 ## Validation Rules
 
@@ -66,21 +73,20 @@ This request does not have validation rules as it requires no input parameters.
 
 **Output**:
 ```
-Model Name: "claude-3-5-sonnet-20241022"
+AI Model: "Claude Sonnet 4.6"
 ```
 
 ## Business Rules
 
-1. **Fixed Model**: The extension uses a specific Claude model version
-2. **No Selection**: Users cannot choose different models through this extension
-3. **Version Updates**: Model version may change with extension updates
-4. **Consistency**: All requests use the same model version
+1. **Reflects the selection**: Returns the model chosen in the connection's [Model](pages/ExtensionConfiguration.md#model) dropdown
+2. **Default**: Returns `Claude Sonnet 4.6` when no model has been selected
+3. **Consistency**: Every catalog request on the connection uses the selected model
+4. **Changes with configuration**: The value changes when the connection's Model selection is updated
 
 ## Limitations
 
-1. **Read-Only**: This request only retrieves the model name; it cannot change it
-2. **No Model Selection**: The extension is configured to use a specific model
-3. **Version Fixed**: Model version is determined by the extension implementation
+1. **Read-Only**: This request only retrieves the selected model name; it cannot change it — update the selection on the [Extension Configuration](pages/ExtensionConfiguration.md) page instead
+2. **Connection-scoped**: The model applies to the whole connection, not to individual requests
 
 ## Best Practices
 
@@ -104,10 +110,7 @@ Check the model version periodically to be aware of extension updates that may c
 
 ### 4. Understand Model Capabilities
 
-Different Claude models have different capabilities:
-- **Claude 3.5 Sonnet**: Best balance of intelligence and speed
-- **Context Window**: 200,000 tokens
-- **Multi-modal**: Supports text and images
+Capabilities differ by model — see [Claude Model Information](#claude-model-information). All selectable models support text, images, and PDF documents.
 
 ## Common Use Cases
 
@@ -158,42 +161,31 @@ Use Case: Compliance, governance
 - **Method**: `getAIModelName()`
 
 ### Implementation Flow
-1. Validate API key configuration
-2. Return hardcoded model name constant
-3. Format response in ExtensionResponse
+1. Read the connection's selected model attribute
+2. Resolve it to the model's display name via `ModelResolver.getDisplayName(...)` (falling back to the default when unset)
+3. Format the response in ExtensionResponse
 
-### Model Constant
+### Model Resolution
 ```java
-private static final String MODEL_NAME = "claude-3-5-sonnet-20241022";
+String modelDisplayName = ModelResolver.getDisplayName((String) attributes.get(MODEL));
 ```
 
 ## Claude Model Information
 
-### Claude 3.5 Sonnet (20241022)
+| Model | API model | Context window | Price (input / output per 1M tokens) | Thinks before answering | Temperature / Top K / Top P |
+|-------|-----------|----------------|--------------------------------------|-------------------------|-----------------------------|
+| Claude Sonnet 5.5 | `claude-sonnet-5-5` | 1M tokens | $2 / $10 | Yes (effort `medium`) | Ignored |
+| Claude Opus 5.5 | `claude-opus-5-5` | 1M tokens | $4 / $20 | Yes (effort `medium`) | Ignored |
+| Claude Haiku 4.5 | `claude-haiku-4-5` | 200K tokens | $1 / $5 | No | Applied |
+| Claude Sonnet 4.6 (default) | `claude-sonnet-4-6` | 1M tokens | $3 / $15 | No | Applied |
+| Claude Opus 4.8 | `claude-opus-4-8` | 1M tokens | $5 / $25 | No | Ignored |
 
-**Release Date**: October 22, 2024
+**Notes**:
+- **Thinking**: Claude Sonnet 5.5 and Claude Opus 5.5 reason before answering. This improves answers on complex questions, but the responses take longer and the thinking is billed as output tokens. The extension sends effort `medium` for these models and allows 16,000 output tokens by default (4,096 for the other models).
+- **Tokens**: Claude Sonnet 5.5 and Claude Opus 5.5 use a newer tokenizer that produces roughly 30% more tokens than Claude Sonnet 4.6 for the same text, so compare cost per request rather than per token.
+- **Choosing a model**: Claude Haiku 4.5 is the fastest and lowest-cost option; Claude Sonnet 5.5 is the current Sonnet; Claude Opus 5.5 is the most capable option in the list.
 
-**Key Features**:
-- ✅ Advanced reasoning and analysis
-- ✅ Superior code generation
-- ✅ Enhanced instruction following
-- ✅ 200,000 token context window
-- ✅ Multi-modal capabilities (text + images)
-- ✅ Improved accuracy and reliability
-
-**Best For**:
-- Complex reasoning tasks
-- Code generation and review
-- Document analysis
-- Multi-turn conversations
-- Technical writing
-- Data extraction
-
-**Performance**:
-- Speed: Fast (balanced)
-- Intelligence: Very High
-- Context: 200K tokens
-- Cost: Moderate
+Prices are Anthropic's published API rates; see [Anthropic pricing](https://www.anthropic.com/pricing) for current values.
 
 ## Troubleshooting
 
@@ -223,11 +215,10 @@ private static final String MODEL_NAME = "claude-3-5-sonnet-20241022";
 - [Claude Setup](pages/ClaudeSetup.md) - Create API key
 - [Ask a question](pages/AskAQuestion.md) - Use the model
 - [Release Notes](pages/releaseNotes.md) - Version history
-- [Claude Models](https://docs.anthropic.com/claude/docs/models-overview) - Official model documentation
+- [Claude Models](https://docs.anthropic.com/en/docs/about-claude/models/overview) - Official model documentation
 
 ---
 
 **Need Help?**  
 📧 Email: support@krista.ai  
-📖 Claude Models: [https://docs.anthropic.com/claude/docs/models-overview](https://docs.anthropic.com/claude/docs/models-overview)
-
+📖 Claude Models: [https://docs.anthropic.com/en/docs/about-claude/models/overview](https://docs.anthropic.com/en/docs/about-claude/models/overview)

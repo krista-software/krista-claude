@@ -15,7 +15,7 @@
 
 The Claude Extension is a Java-based integration that enables Krista platform users to interact with Anthropic's Claude AI through a well-structured, layered architecture. The extension supports multiple interaction modes including simple queries, contextual conversations, document-based Q&A, and multi-modal (image) analysis.
 
-**Version:** 1.1.2  
+**Version:** 1.2.1  
 **Java Version:** 21  
 **Primary Dependencies:** OkHttp, Jackson, HK2, Log4j2
 
@@ -91,7 +91,7 @@ The extension follows a **5-layer architecture** pattern:
 #### **DiscussionHandler** (Singleton Pattern)
 - Manages in-memory discussion sessions
 - Session lifecycle: create, retrieve, update, delete
-- Thread-safe static cache for session storage
+- Static in-memory cache for session storage (a plain `HashMap` — see Concurrency Limitations)
 - Generates unique session IDs with `session_` prefix
 
 #### **PromptBuilder**
@@ -123,12 +123,29 @@ The extension follows a **5-layer architecture** pattern:
   - `queryWithSettings(...)` - Advanced query with custom parameters
   - `queryWithImages(...)` - Multi-modal image analysis
 
+- Created per request with `ClaudeApiClient.forSelectedModel(apiKey, dropdownValue)`
+- `applyModelSettings()` applies the selected model's settings (model ID, `max_tokens`, sampling parameters, `output_config.effort`) — every request builder calls it
+- `extractResponseText()` joins all `text` content blocks and skips `thinking` blocks; a refusal or a response without text raises a `NonRetryableIOException` with a clear message
+
 **Configuration:**
-- Default timeout: 60 seconds (connect, read, write)
-- Default model: `claude-3-5-sonnet-20241022`
-- Default max tokens: 8192
+- Default model: `claude-sonnet-4-6` (when the connection has not selected one)
+- Connect / write timeout: 60 seconds
+- Read timeout and default max tokens: per model (see **ClaudeModel** below)
 - API version: `2023-06-01`
 - Beta features: `pdfs-2024-09-25`
+
+#### **ClaudeModel** (model catalog)
+Enum holding everything that differs between the selectable models; the "Model" dropdown (`@Field.PickOne` on `ClaudeExtension`) lists the same display names, and `ClaudeModelTest` fails if the two drift apart.
+
+| Model | API ID | Sampling params | Effort | Default max tokens | Read timeout |
+|-------|--------|-----------------|--------|--------------------|--------------|
+| Claude Sonnet 5.5 | `claude-sonnet-5-5` | No | `medium` | 16,000 | 180 s |
+| Claude Opus 5.5 | `claude-opus-5-5` | No | `medium` | 16,000 | 180 s |
+| Claude Haiku 4.5 | `claude-haiku-4-5` | Yes | — | 4,096 | 180 s |
+| Claude Sonnet 4.6 (default) | `claude-sonnet-4-6` | Yes | — | 4,096 | 180 s |
+| Claude Opus 4.8 | `claude-opus-4-8` | No | — | 4,096 | 180 s |
+
+The legacy selection "Claude Sonnet 5" resolves to Claude Sonnet 5.5. `util/ModelResolver` is a string-based wrapper over this enum.
 
 #### **KristaMediaClient**
 - Downloads files from Krista Media Service
@@ -330,7 +347,7 @@ Return answer to user
 | Limit Type | Value | Impact |
 |------------|-------|--------|
 | Requests per minute | Varies by Claude tier | 429 errors if exceeded |
-| Tokens per request | Model-dependent (default: 8192) | 400 errors for oversized requests |
+| Tokens per request | Model-dependent (default max tokens: 4,096; 16,000 for Claude Sonnet 5.5 / Opus 5.5) | 400 errors for oversized requests |
 | Concurrent requests | Not enforced by extension | Limited by OkHttp connection pool |
 
 **Mitigation:**
@@ -360,14 +377,13 @@ Return answer to user
 
 | Timeout Type | Default Value | Scenario |
 |--------------|---------------|----------|
-| Connect Timeout | 60 seconds | Slow network or DNS issues |
-| Read Timeout | 60 seconds | Large document processing |
+| Connect Timeout | 60 seconds | Slow network or DNS issues (retried) |
+| Read Timeout | 180 seconds (all models) | Long answers or document processing — the full (non-streamed) response must arrive in time (not retried: the answer was already being generated and billed) |
 | Write Timeout | 60 seconds | Large request uploads |
 
 **Mitigation:**
-- Make timeouts configurable per request type
-- Increase timeouts for document/image requests
-- Implement retry logic with exponential backoff
+- Stream responses instead of waiting for the complete answer
+- Lower `max_tokens` / effort for latency-sensitive requests
 
 ---
 
@@ -383,9 +399,11 @@ Return answer to user
 
 ### 5. **Token Limits**
 
-| Model | Max Input Tokens | Max Output Tokens |
-|-------|------------------|-------------------|
-| Claude 3.5 Sonnet | 200,000 | 8,192 (default) |
+| Model | Context Window | Default Max Output Tokens (extension) |
+|-------|----------------|---------------------------------------|
+| Claude Sonnet 5.5 / Claude Opus 5.5 | 1,000,000 | 16,000 (includes thinking) |
+| Claude Sonnet 4.6 / Claude Opus 4.8 | 1,000,000 | 4,096 |
+| Claude Haiku 4.5 | 200,000 | 4,096 |
 
 **Challenges:**
 - Large documents + conversation history can exceed limits
@@ -527,7 +545,15 @@ Return SYSTEM_ERROR with network guidance
 
 ---
 
-### 7. **Server Errors (500, 502, 503, 504)**
+### 7. **Response Without Answer Text (refusal, thinking-only)**
+
+**Cause:** HTTP 200, but Claude returned no text: `stop_reason: "refusal"` (safety policy), or thinking used up `max_tokens` on Claude Sonnet 5.5 / Opus 5.5.
+
+**Error Handling:** `extractResponseText()` raises `NonRetryableIOException` naming the refusal category, or the `stop_reason` and content block types; `RetryHelper` never retries it. A partial answer cut off at `max_tokens` is returned as-is.
+
+---
+
+### 8. **Server Errors (500, 502, 503, 504)**
 
 **Cause:** Claude API service issues
 

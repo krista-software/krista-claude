@@ -25,3 +25,6 @@ Thumbs.db
 
 # Release properties (generated)
 release.properties
+
+# Local secrets
+.env

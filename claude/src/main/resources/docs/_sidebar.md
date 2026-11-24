@@ -21,5 +21,8 @@
 * **Multi-Modal Operations**
   * [Answer Question From Base 64 Encoded Images](pages/AnswerQuestionFromBase64EncodedImages.md)
 
+* **Error Handling & Reliability**
+  * [Error Handling Guide](pages/ErrorHandlingGuide.md)
+
 * **Additional Resources**
   * [Release Notes](pages/releaseNotes.md)

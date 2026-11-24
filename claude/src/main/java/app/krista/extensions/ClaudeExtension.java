@@ -13,25 +13,44 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>. 
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 package app.krista.extensions;
 
 import app.krista.extension.impl.anno.*;
 import app.krista.extensions.client.ClaudeApiClient;
+import app.krista.extensions.util.ModelResolver;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
 import java.util.Map;
 
 import static app.krista.extensions.util.Constants.API_KEY_EMPTY_ERROR;
 import static app.krista.extensions.util.Constants.API_KEY;
+import static app.krista.extensions.util.Constants.MODEL;
+import static app.krista.extensions.util.Constants.MODEL_HAIKU_4_5_DISPLAY_NAME;
+import static app.krista.extensions.util.Constants.MODEL_OPUS_4_8_DISPLAY_NAME;
+import static app.krista.extensions.util.Constants.MODEL_OPUS_5_5_DISPLAY_NAME;
+import static app.krista.extensions.util.Constants.MODEL_SONNET_4_6_DISPLAY_NAME;
+import static app.krista.extensions.util.Constants.MODEL_SONNET_5_5_DISPLAY_NAME;
 
 @Java(version = Java.Version.JAVA_21)
-@Extension(version = "1.1.6" , name = "Claude")
+@Extension(version = "1.2.1" , name = "Claude")
 @Field.Text(value = API_KEY, isSecured = true)
+@Field.PickOne(value = MODEL, values = {
+        MODEL_SONNET_5_5_DISPLAY_NAME,
+        MODEL_OPUS_5_5_DISPLAY_NAME,
+        MODEL_HAIKU_4_5_DISPLAY_NAME,
+        MODEL_SONNET_4_6_DISPLAY_NAME,
+        MODEL_OPUS_4_8_DISPLAY_NAME
+})
 @StaticResource(path = "docs", file = "docs")
+@ChangeLog(file = "claude/src/main/resources/docs")
 public class ClaudeExtension {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(ClaudeExtension.class);
 
     private final Attributes attributes;
 
@@ -49,7 +68,8 @@ public class ClaudeExtension {
      */
     @InvokerRequest(InvokerRequest.Type.TEST_CONNECTION)
     public void testConnection() {
-        this.testConnection(this.attributes.getLicense());
+        LOGGER.info("TEST_CONNECTION triggered by Krista platform");
+        this.testConnection(this.attributes.getLicense(), this.attributes.getModel());
     }
 
     /**
@@ -62,7 +82,9 @@ public class ClaudeExtension {
      */
     @InvokerRequest(InvokerRequest.Type.VALIDATE_ATTRIBUTES)
     public void validateAttributes(Map<String, Object> attributes) {
-        this.testConnection((String) attributes.get(API_KEY));
+        LOGGER.info("VALIDATE_ATTRIBUTES triggered — validating API key and selected model from configuration form");
+        String model = ModelResolver.resolveApiModelId((String) attributes.get(MODEL));
+        this.testConnection((String) attributes.get(API_KEY), model);
     }
 
     /**
@@ -84,14 +106,18 @@ public class ClaudeExtension {
      * @throws IllegalArgumentException if the API key is null or empty
      * @throws RuntimeException if the API connection test fails
      */
-    private void testConnection(String license) {
-        if(license == null || license.isEmpty()) {
+    private void testConnection(String license, String model) {
+        if (license == null || license.isEmpty()) {
+            LOGGER.warn("API key validation failed — key is null or empty");
             throw new IllegalArgumentException(API_KEY_EMPTY_ERROR);
         }
-        ClaudeApiClient client = ClaudeApiClient.create().apiKey(license).build();
+        LOGGER.info("Initiating Claude API connection test (key length: {}, model: {})", license.length(), model);
+        ClaudeApiClient client = ClaudeApiClient.create().apiKey(license).model(model).build();
         if (!client.testConnection()) {
+            LOGGER.warn("Claude API connection test failed — invalid or unauthorized API key, or the selected model is unavailable");
             throw new RuntimeException("Please provide correct credentials");
         }
+        LOGGER.info("Claude API connection test passed — API key is valid for model {}", model);
     }
 
 }

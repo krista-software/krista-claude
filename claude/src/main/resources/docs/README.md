@@ -8,13 +8,16 @@ The Claude LLM Extension enables seamless integration with Anthropic's Claude AI
 
 ## Key Features
 
+✅ **Model Selection**: Choose the Claude model per connection — Claude Sonnet 5.5, Claude Opus 5.5, Claude Haiku 4.5, Claude Sonnet 4.6, or Claude Opus 4.8
 ✅ **Question Answering**: Ask questions with or without context to get intelligent responses
 ✅ **Discussion Management**: Create and manage multi-turn conversations with document context
 ✅ **Document Analysis**: Add documents to discussions for context-aware question answering
 ✅ **Multi-Modal Support**: Process and analyze Base64-encoded images with text queries
-✅ **Advanced Settings**: Fine-tune model behavior with temperature, top-k, top-p, and max tokens
+✅ **Advanced Settings**: Fine-tune model behavior with max tokens, and temperature, top-k, and top-p on Claude Sonnet 4.6 and Claude Haiku 4.5
 ✅ **Flexible Prompting**: Support for both user and system prompts for precise control
 ✅ **Model Information**: Query the current AI model being used
+✅ **Automatic Retry Mechanism**: Built-in retry logic with exponential backoff for transient errors
+✅ **Robust Error Handling**: Smart error detection and user-friendly error messages
 
 ## Quick Start Guide
 
@@ -34,6 +37,8 @@ Try the "Ask a question" catalog request to verify your setup:
 - **Query**: "What is artificial intelligence?"
 - **Context**: (optional) Provide relevant context
 - **Result**: Receive an intelligent response from Claude
+
+> **💡 Reliability Note**: The extension includes automatic retry logic that handles temporary API errors transparently. If Claude API experiences issues, your requests will be automatically retried up to 3 times with exponential backoff. Requests that time out while Claude is generating an answer, and responses without an answer (for example a declined request), are not retried. See [Error Handling Guide](pages/ErrorHandlingGuide.md) for details.
 
 ## Documentation Structure
 
@@ -57,15 +62,18 @@ Try the "Ask a question" catalog request to verify your setup:
 ### Multi-Modal Operations
 - [Answer Question From Base 64 Encoded Images](pages/AnswerQuestionFromBase64EncodedImages.md) - Analyze images and answer questions
 
+### Error Handling & Reliability
+- [Error Handling Guide](pages/ErrorHandlingGuide.md) - Automatic retry mechanism and error handling
+
 ### Additional Resources
 - [Release Notes](pages/releaseNotes.md) - Version history and updates
 
 ## Support & Resources
 
-**Extension Version**: 1.1.3
-**Krista API Version**: 1.0.115
-**Global Catalog Version**: GC-2025.12.2
-**Claude Model**: claude-sonnet-4-5-20250929
+**Extension Version**: 1.2.1
+**Krista API Version**: 1.0.125
+**Global Catalog Version**: GC-TBD
+**Claude Models**: Selectable per connection — `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-haiku-4-5`, `claude-sonnet-4-6` (default), `claude-opus-4-8`
 
 **Support Contact**:
 📧 Email: support@krista.ai

@@ -13,16 +13,20 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>. 
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 package app.krista.extensions;
 
 import app.krista.extensions.dto.Discussion;
+import app.krista.extensions.dto.DocumentSet;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import java.io.File;
 import java.lang.reflect.Field;
+import java.util.List;
 import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -120,16 +124,49 @@ class DiscussionHandlerTest {
     void testMultipleSessions_ShouldBeIndependent() {
         String sessionId1 = DiscussionHandler.createDocumentSet();
         String sessionId2 = DiscussionHandler.createDocumentSet();
-        
+
         DiscussionHandler.addMessage(sessionId1, "user", "Message 1");
         DiscussionHandler.addMessage(sessionId2, "user", "Message 2");
-        
+
         Discussion discussion1 = DiscussionHandler.getDiscussion(sessionId1);
         Discussion discussion2 = DiscussionHandler.getDiscussion(sessionId2);
-        
+
         assertNotSame(discussion1, discussion2);
         assertEquals("Message 1", discussion1.getMessages().get(0).getContent());
         assertEquals("Message 2", discussion2.getMessages().get(0).getContent());
+    }
+
+    @Test
+    @DisplayName("addDocuments should store documents in discussion")
+    void testAddDocuments_ShouldStoreDocuments() {
+        String sessionId = DiscussionHandler.createDocumentSet();
+        List<DocumentSet> docs = List.of(
+                new DocumentSet(new File("/tmp/test.txt"), "content".getBytes()));
+        boolean result = DiscussionHandler.addDocuments(sessionId, docs);
+
+        assertTrue(result);
+        Discussion discussion = DiscussionHandler.getDiscussion(sessionId);
+        assertNotNull(discussion);
+        assertEquals(1, discussion.getDocumentSets().size());
+    }
+
+    @Test
+    @DisplayName("deleteDocumentSet with non-existent session should still return true")
+    void testDeleteDocumentSet_NonExistentSession_ShouldReturnTrue() {
+        boolean result = DiscussionHandler.deleteDocumentSet("non-existent-session");
+        assertTrue(result);
+    }
+
+    @Test
+    @DisplayName("addInstruction should store instruction in discussion")
+    void testAddInstruction_ShouldStoreInstructionInDiscussion() {
+        String sessionId = DiscussionHandler.createDocumentSet();
+        DiscussionHandler.addInstruction(sessionId, "Be concise and accurate");
+
+        Discussion discussion = DiscussionHandler.getDiscussion(sessionId);
+        assertNotNull(discussion);
+        List<String> instructions = discussion.getInstructions();
+        assertTrue(instructions.get(0).contains("Be concise and accurate"));
     }
 }
 

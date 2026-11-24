@@ -13,26 +13,25 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>. 
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 package app.krista.extensions.catalog;
 
 import app.krista.extension.executor.ExtensionResponse;
-import app.krista.extension.executor.ExtensionResponseBuilder;
-import app.krista.extension.executor.RemediationAction;
-import app.krista.extension.executor.RemediationActions;
-import app.krista.extension.executor.impl.InformAPersonAction;
 import app.krista.extension.impl.anno.Attribute;
 import app.krista.extension.impl.anno.CatalogRequest;
 import app.krista.extension.impl.anno.Domain;
 import app.krista.extension.impl.anno.Field;
 import app.krista.extensions.DiscussionHandler;
 import app.krista.extensions.dto.DocumentSet;
+import app.krista.extensions.util.ExtensionUtils;
 import app.krista.extensions.util.KristaMediaClientUtil;
 import app.krista.model.base.File;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import static app.krista.extensions.util.CatalogRequestLogger.*;
 
 import javax.inject.Inject;
 import java.io.FileInputStream;
@@ -66,6 +65,10 @@ public class DiscussionArea {
     public ExtensionResponse addDocumentsToDiscussion(
             @Field.File(name = "Files", multipleFileUpload = true, required = true, attributes = {@Attribute(name = "visualWidth", value = "S")}, options = {}) List<File> files,
             @Field.Text(name = "Session Id", required = true, attributes = {@Attribute(name = "visualWidth", value = "S")}, options = {}) String sessionId) {
+
+        logOperationStart("Add Documents to Discussion");
+        logRequestParams("sessionId", sessionId, "fileCount", files != null ? files.size() : 0);
+
         try {
             List<DocumentSet> documents = new ArrayList<>();
             for (File file : files) {
@@ -73,9 +76,16 @@ public class DiscussionArea {
                 documents.add(new DocumentSet(javaFile, readFileAsBytes(javaFile)));
             }
             boolean successful = DiscussionHandler.addDocuments(sessionId, documents);
+
+            logSuccess("'Add Documents to Discussion' operation completed successfully - sessionId={}, successful={}",
+                sessionId, successful);
+
             return new ExtensionResponse(ExtensionResponse.Result.SUCCESS, Map.of("Successful", successful), null, null, null);
+
         } catch (Exception cause) {
-            return handleExceptionResponse("adding documents to discussion", cause);
+            logOperationFailure("Add Documents to Discussion", cause,
+                "sessionId", sessionId, "fileCount", files != null ? files.size() : 0);
+            return ExtensionUtils.handleExceptionResponse(LOGGER, "Add Documents to Discussion", cause);
         }
     }
 
@@ -87,7 +97,12 @@ public class DiscussionArea {
             type = CatalogRequest.Type.CHANGE_SYSTEM)
     @Field.Text(name = "Session Id", required = false, attributes = {@Attribute(name = "visualWidth", value = "S")}, options = {})
     public ExtensionResponse createDiscussion() {
+        logOperationStart("Create Discussion");
+
         String sessionId = DiscussionHandler.createDocumentSet();
+
+        logSuccess("'Create Discussion' operation completed successfully - sessionId={}", sessionId);
+
         return new ExtensionResponse(ExtensionResponse.Result.SUCCESS, Map.of("Session Id", sessionId), null, null, null);
     }
 
@@ -100,11 +115,21 @@ public class DiscussionArea {
     @Field.Boolean(name = "Successful", required = false, attributes = {@Attribute(name = "visualWidth", value = "S")}, options = {})
     public ExtensionResponse deleteDiscussion(
             @Field.Text(name = "Session Id", required = true, attributes = {@Attribute(name = "visualWidth", value = "S")}, options = {}) String sessionId) {
+
+        logOperationStart("Delete Discussion");
+        logRequestParams("sessionId", sessionId);
+
         try {
             boolean successful = DiscussionHandler.deleteDocumentSet(sessionId);
+
+            logSuccess("'Delete Discussion' operation completed successfully - sessionId={}, successful={}",
+                sessionId, successful);
+
             return new ExtensionResponse(ExtensionResponse.Result.SUCCESS, Map.of("Successful", successful), null, null, null);
+
         } catch (Exception cause) {
-            return handleExceptionResponse("deleting discussion", cause);
+            logOperationFailure("Delete Discussion", cause, "sessionId", sessionId);
+            return ExtensionUtils.handleExceptionResponse(LOGGER, "Delete Discussion", cause);
         }
     }
 
@@ -134,11 +159,22 @@ public class DiscussionArea {
     public ExtensionResponse addInstructionsToTheDiscussion(
             @Field.Text(name = "Session Id", required = true, attributes = {@Attribute(name = "visualWidth", value = "S")}, options = {}) String sessionId,
             @Field(name = "Instructions", type = "Paragraph", required = true, attributes = {@Attribute(name = "visualWidth", value = "L")}, options = {}) String instructions) {
+
+        logOperationStart("Add instructions to the Discussion");
+        logRequestParams("sessionId", sessionId, "instructionsLength", safeLength(instructions));
+
         try {
             boolean successful = DiscussionHandler.addInstruction(sessionId, instructions);
+
+            logSuccess("'Add instructions to the Discussion' operation completed successfully - sessionId={}, successful={}",
+                sessionId, successful);
+
             return new ExtensionResponse(ExtensionResponse.Result.SUCCESS, Map.of("Success", successful), null, null, null);
+
         } catch (Exception cause) {
-            return handleExceptionResponse("adding instructions to discussion", cause);
+            logOperationFailure("Add instructions to the Discussion", cause,
+                "sessionId", sessionId, "instructionsLength", safeLength(instructions));
+            return ExtensionUtils.handleExceptionResponse(LOGGER, "Add instructions to the Discussion", cause);
         }
     }
     @CatalogRequest(
@@ -153,39 +189,26 @@ public class DiscussionArea {
             @Field.Text(name = "Unique Name", required = true, attributes = {@Attribute(name = "visualWidth", value = "S")}, options = {}) String uniqueName,
             @Field.Text(name = "Question", required = false, attributes = {@Attribute(name = "visualWidth", value = "S")}, options = {}) String question,
             @Field(name = "Answer", type = "Paragraph", required = false, attributes = {@Attribute(name = "visualWidth", value = "L")}, options = {}) String answer) {
+
+        logOperationStart("Add QnA to a Discussion");
+        logRequestParams("discussionId", discussionId, "questionLength", safeLength(question), "answerLength", safeLength(answer));
+
         try {
             // Add user message with the question
             DiscussionHandler.addMessage(discussionId, "user", question);
-            
+
             // Add assistant message with the answer
             DiscussionHandler.addMessage(discussionId, "assistant", answer);
-            
+
+            logSuccess("'Add QnA to a Discussion' operation completed successfully - discussionId={}", discussionId);
+
             // Return success response
             return new ExtensionResponse(ExtensionResponse.Result.SUCCESS, Map.of("Success", true), null, null, null);
+
         } catch (Exception cause) {
-            return handleExceptionResponse("adding Q&A to discussion", cause);
+            logOperationFailure("Add QnA to a Discussion", cause,
+                "discussionId", discussionId, "questionLength", safeLength(question), "answerLength", safeLength(answer));
+            return ExtensionUtils.handleExceptionResponse(LOGGER, "Add QnA to a Discussion", cause);
         }
-    }
-    /**
-     * Handle exceptions and create appropriate error responses with logging
-     */
-    private ExtensionResponse handleExceptionResponse(String operation, Exception cause) {
-
-        String errorMessage = operation + ": " + (cause != null ? cause.getMessage() : "Unknown error");
-        LOGGER.error("{}:{}", operation, cause != null ? cause.getMessage() : "Unknown error");
-        List<RemediationAction> actions = new ArrayList<>();
-        actions.add(InformAPersonAction.create("Please check the API key configuration and try again. If the issue persists, contact support.",
-                RemediationAction.RecipientType.ALL_PARTICIPANTS, null));
-        RemediationActions remediationActions = new RemediationActions(actions, null);
-        long timestamp = System.currentTimeMillis();
-        ExtensionResponse.Error error = new ExtensionResponse.Error(
-                errorMessage, timestamp,
-                ExtensionResponse.Error.ExceptionType.INPUT_ERROR,
-                cause != null ? cause.getMessage() : "Unknown error"
-        );
-        return new ExtensionResponseBuilder()
-                .failure(error, remediationActions, null)
-                .build();
-
     }
 }

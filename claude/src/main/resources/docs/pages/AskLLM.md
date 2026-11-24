@@ -82,6 +82,16 @@ This request validates the JSON structure of the prompt parameter.
 3. Check Anthropic API status
 4. Retry after a few moments
 
+### Response Errors (Not Retried)
+
+These occur when the Claude API accepts the request but returns no answer. See the [Error Handling Guide](pages/ErrorHandlingGuide.md#response-errors-not-retried) for details.
+
+| Error | Cause | Resolution |
+|-------|-------|------------|
+| "Claude declined to respond to this request (stop_reason: refusal, category: ...)" | Claude's safety policy declined the request | Rephrase the request, or select a different model |
+| "Claude reached the max tokens limit before writing an answer ..." | Claude Sonnet 5.5 / Claude Opus 5.5 used the whole token limit on thinking | Shorten the input or ask a more focused question |
+| Timeout | The answer was not complete within 180 seconds | Ask a shorter or more focused question, or reduce the input size |
+
 ## Usage Examples
 
 ### Example 1: Simple Single-Turn Conversation
@@ -153,7 +163,7 @@ LLM Response: "Certainly! A common example of machine learning is email spam fil
 
 ## Limitations
 
-1. **Token Limit**: Total tokens (all messages combined) limited by Claude model capacity (~200,000 tokens)
+1. **Token Limit**: Total tokens (all messages combined) are limited by the selected model's context window — 1M tokens for most models, 200K for Claude Haiku 4.5
 2. **JSON Format**: Must be valid JSON; syntax errors will cause failures
 3. **Message Structure**: Each message must have both role and content fields
 4. **No Streaming**: Responses are returned in full, not streamed
